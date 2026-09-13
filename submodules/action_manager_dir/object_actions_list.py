@@ -479,7 +479,7 @@ classes = (
 
 def register():
     global HAS_ACTION_SLOTS
-    HAS_ACTION_SLOTS = True if bpy.types.ActionSlot else False
+    HAS_ACTION_SLOTS = True if hasattr(bpy.types, "ActionSlot") else False
 
     for cls in classes:
         bpy.utils.register_class(cls)

@@ -51,6 +51,10 @@ class MESH_OT_topo_resymmetrize_weights(bpy.types.Operator):
     bl_idname = "mesh.topo_resymmetrize_weights"
     bl_label = "Topology Weight Resymmetrize"
     bl_options = {'REGISTER', 'UNDO'}
+    bl_description = ("Symmetrizes deform weights between left and right side.\n"
+                      "- Bone name with .L / .R: to opposing bone\n"
+                      "- Without side suffix: sym. mesh sides\n"
+                      "Modes: Active Bone, Selected Bones, Active Group, Deform Groups")
 
     axis: bpy.props.EnumProperty(
         name="Local Axis",
@@ -134,7 +138,7 @@ class MESH_OT_topo_resymmetrize_weights(bpy.types.Operator):
                 target_groups.add(bone.name)
 
         elif self.mode == 'SELECTED_BONES':
-            selected = [b.name for b in arm.data.bones if b.select]
+            selected = [b.name for b in arm.pose.bones if b.select]
             for name in selected:
                 if name in vgroups:
                     target_groups.add(name)

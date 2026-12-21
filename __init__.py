@@ -22,7 +22,6 @@ ADDON_NAME = __package__.split('.')[-1]
 if "bpy" in locals():
     # extension class
     if __name__ in sys.modules:
-        print(f"del {__name__}")
         del sys.modules[__name__]
     
     prefix = __name__ + "."

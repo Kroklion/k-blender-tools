@@ -37,20 +37,13 @@ def poll_check(context):
     return True
 
 
-def get_edit_bones(context):
-    obj = context.object
-    if obj and obj.type == 'ARMATURE' and obj.mode == 'EDIT':
-        return obj.data.edit_bones
-    return None
-
-
 class ARMATURE_OT_extend_children(bpy.types.Operator):
     bl_idname = "armature.select_child_ebones"
     bl_label = "Extend Child Bones"
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
-        ebones = get_edit_bones(context)
+        ebones = context.object.data.edit_bones
         if not ebones:
             return {'CANCELLED'}
         # Gather children to select
@@ -77,12 +70,12 @@ class ARMATURE_OT_extend_parents(bpy.types.Operator):
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
-        ebones = get_edit_bones(context)
+        ebones = context.object.data.edit_bones
         if not ebones:
             return {'CANCELLED'}
         to_select = []
         for bone in ebones:
-            if (bone.select or bone.select_head or bone.select_tail) and bone.parent:
+            if (bone.select or bone.select_tail) and bone.parent:
                 to_select.append(bone.parent)
 
         for parent in to_select:
@@ -102,7 +95,7 @@ class ARMATURE_OT_reduce_children(bpy.types.Operator):
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
-        ebones = get_edit_bones(context)
+        ebones = context.object.data.edit_bones
         if not ebones:
             return {'CANCELLED'}
         to_deselect = set()
@@ -133,7 +126,7 @@ class ARMATURE_OT_reduce_parents(bpy.types.Operator):
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
-        ebones = get_edit_bones(context)
+        ebones = context.object.data.edit_bones
         if not ebones:
             return {'CANCELLED'}
         to_deselect = set()

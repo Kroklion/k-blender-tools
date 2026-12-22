@@ -25,6 +25,7 @@ Each submodule is self‑contained and exposes its own operators, panels, and ho
 | **to_rigify.py** (Experimental) | Map imported rigs to Rigify metarigs          | Sidebar > Rigify Tab |
 | **vgroup_show_hide.py**     | Show/Hide/Solo vertex groups                      | Properties > Object Data > Vertex Groups Panel |
 | **weights_resym.py**        | Symmetrizes vertex weights based on mesh topology | 3D View (Weight Paint Mode) > Weights |
+| **twist_weights.py**        | Auto-distributes weights over a set of 3 twist bones | 3D View (Weight Paint Mode) > Weights > Auto Twist Weights |
 | **wp_check.py**             | Inspect and manage vertex group weights           | Sidebar > Edit Tab > WPCheck Panel |
 | **wp_copy.py**              | Sync overlapping deforming meshes (WPSync)        | Sidebar > Edit Tab > WPSync Panel |
 | **wp_mask.py**              | Weight paint masking tools                        | M (Mask From Bones), Ctrl+Numpad+ (Grow), Ctrl+Numpad- (Shrink) |
@@ -239,6 +240,31 @@ Store and restore mesh selection states using custom element layers. Shows and H
 - Location: *3D View (Weight Paint Mode) > Weights > Topology Weight Resymmetrize*.  
 - Available in Weight Paint Mode.  
 - Category: Mesh.
+
+### `twist_weights.py`
+**Auto Twist Weights**  
+Distributes vertex weights over a set of three twist bones (a limb segment split into a main bone plus a *middle* and a *lower* twist bone) so that the limb twists evenly and the cross-section does not pinch under Linear Blend Skinning.
+
+<img src="docs/twist_weights_curves.png" alt="Weight curves and cross-section radius, optimized vs. linear" width="600">
+
+- Intended rig: the main bone spans the whole segment and keeps its weight at one end, the two twist bones are children of it and each cover a third (middle and lower), rotating by 50% and 100% of the total twist (e.g. via drivers).
+- Based on a closed-form solution for the weight curves:
+  - The twist angle along the limb is exactly linear.
+  - The cross-section radius is constant over the middle half of the limb (cos(Twist/4), 92% at 90°). Plain linear weights (dashed in the graph) pinch more at the bone centers and give visible creases at the bone borders.
+  - Towards the joints only two neighbouring bones are mixed.
+- Works on **one set per call**; repeat for each limb segment, then mirror the weights (e.g. with *Topology Weight Resymmetrize*).
+- Usage:
+  1. Select the vertices of the limb segment that will have their weights updated (Edit Mode, or vertex selection in Weight Paint Mode).
+  2. Select exactly 3 bones of the limb (the main bone and its 2 twist bones).
+  3. Have the mesh and the armature selected (it does not matter which one is active). Without a selected armature the one from the mesh's Armature modifier is used.
+  4. Run the operator.
+- Bone roles are detected from the geometry, bone names are irrelevant: the twist bone closer to the center of the main bone is the middle one, the other one is the lower one. The end where the lower twist bone sits receives the full twist. Warnings are shown if the bones are not aligned or not about a third of the main bone's length.
+- Only the three groups of the set are changed (missing groups are created). Weights in other groups (joints, neighbouring sets) are kept; the three twist bones share the remaining weight.
+- The rest pose is used for all calculations, the current pose of the rig does not matter.
+- Options (Redo panel): *Max Twist* (default 90°), the max twist angle per rotation direction (+/-) that weights are optimized for.
+- Tip: Few edge loops along the limb (low poly) limit the result. The weights are only set at the vertices, in between the triangles are interpolated linearly. Adding loops, and the triangulation direction, can make a visible difference.
+- Location: *3D View (Weight Paint Mode) > Weights > Auto Twist Weights*. The Weights menu is only available in Weight Paint Mode.
+- Category: Paint.
 
 ### `wp_check.py`
 **WPCheck – Vertex Group Weight Inspector**  

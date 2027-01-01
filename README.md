@@ -259,9 +259,10 @@ Distributes vertex weights over a set of three twist bones (a limb segment split
   3. Have the mesh and the armature selected (it does not matter which one is active). Without a selected armature the one from the mesh's Armature modifier is used.
   4. Run the operator.
 - Bone roles are detected from the geometry, bone names are irrelevant: the twist bone closer to the center of the main bone is the middle one, the other one is the lower one. The end where the lower twist bone sits receives the full twist. Warnings are shown if the bones are not aligned or not about a third of the main bone's length.
-- Only the three groups of the set are changed (missing groups are created). Weights in other groups (joints, neighbouring sets) are kept; the three twist bones share the remaining weight.
+- Only the three groups of the set are changed (missing groups are created). The three twist bones share the weight that the other deform bones (joints, neighbouring sets) leave free. Only groups of deforming bones count, other groups (masks, groups without a matching bone) are ignored.
+- The deform weights of each affected vertex are normalized first (can be switched off), so the share of the twist bones is kept even if the weights of a vertex do not sum up to 1. Vertices whose weight is already fully used by other deform bones are skipped and reported.
 - The rest pose is used for all calculations, the current pose of the rig does not matter.
-- Options (Redo panel): *Max Twist* (default 90°), the max twist angle per rotation direction (+/-) that weights are optimized for.
+- Options (Redo panel): *Max Twist* (default 90°), the max twist angle per rotation direction (+/-) that weights are optimized for. *Normalize Deform Weights* (default on).
 - Tip: Few edge loops along the limb (low poly) limit the result. The weights are only set at the vertices, in between the triangles are interpolated linearly. Adding loops, and the triangulation direction, can make a visible difference.
 - Location: *3D View (Weight Paint Mode) > Weights > Auto Twist Weights*. The Weights menu is only available in Weight Paint Mode.
 - Category: Paint.

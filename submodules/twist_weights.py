@@ -155,6 +155,37 @@ def position_t(point, main, flip):
     return 1.0 - t if flip else t
 
 
+def redistribute_vertex_weights(weights, set_indices, deform_indices, t,
+                                twist_deg=90.0, normalize_first=True):
+    """Compute the new weights of the 3 set groups for one vertex.
+
+    weights: {group_index: weight} of the vertex (all groups).
+    set_indices: group indices of (main, middle, lower).
+    deform_indices: indices of groups that belong to deforming bones. Only
+        these compete for weight; helper groups (masks etc.) are ignored.
+    Returns (new_set_weights, others_scale) or None if the other deform groups
+    already take all of the weight (the vertex is then left untouched).
+    others_scale != 1 means the other deform groups must be multiplied by it
+    (only when normalize_first is set and the vertex was not normalized).
+    """
+    set_group = set(set_indices)
+    others = sum(w for i, w in weights.items()
+                 if i in deform_indices and i not in set_group)
+    scale = 1.0
+    if normalize_first:
+        # Normalize all deform weights of the vertex first, so that the share
+        # of the set bones is kept even if the weights did not sum up to 1
+        total = others + sum(weights.get(i, 0.0) for i in set_indices)
+        if total > 1e-6:
+            scale = 1.0 / total
+        if abs(scale - 1.0) < 1e-6:
+            scale = 1.0
+    free = 1.0 - others * scale
+    if free <= 1e-6:
+        return None
+    return tuple(w * free for w in twist_weights(t, twist_deg)), scale
+
+
 # ----------------------------------------------------------------------------
 # Blender side
 # ----------------------------------------------------------------------------
@@ -209,6 +240,16 @@ class OBJECT_OT_auto_twist_weights(bpy.types.Operator):
         default=90.0,
         min=1.0,
         max=170.0,
+    )
+
+    normalize_first: bpy.props.BoolProperty(  # pyright:ignore[reportInvalidTypeForm]
+        name="Normalize Deform Weights",
+        description=(
+            "Normalize the deform weights of each affected vertex first "
+            "(like Normalize All), so the share of the twist bones is kept "
+            "even if the existing weights do not sum up to 1"
+        ),
+        default=True,
     )
 
     @classmethod
@@ -269,8 +310,17 @@ class OBJECT_OT_auto_twist_weights(bpy.types.Operator):
             group_indices.append(vg.index)
         set_indices = set(group_indices)
 
+        # Only groups of deforming bones compete for weight; helper groups
+        # (masks, shape key groups etc.) must not use up the free weight
+        deform_indices = set()
+        for vg in mesh_obj.vertex_groups:
+            bone = arm_obj.data.bones.get(vg.name)
+            if bone is not None and bone.use_deform:
+                deform_indices.add(vg.index)
+
         # Work on a bmesh so that it behaves the same in Edit and Object mode
         in_edit_mode = mesh_obj.mode == 'EDIT'
+        count = skipped = normalized = off_sum = 0
         if in_edit_mode:
             bm = bmesh.from_edit_mesh(mesh_obj.data)
         else:
@@ -279,28 +329,41 @@ class OBJECT_OT_auto_twist_weights(bpy.types.Operator):
         try:
             deform = bm.verts.layers.deform.verify()
             mw = mesh_obj.matrix_world
-            count = 0
             for v in bm.verts:
                 if not v.select or v.hide:
                     continue
                 weights = v[deform]
-                # Weight owned by other groups (joints, neighbouring sets) stays
-                other = sum(w for idx, w in weights.items()
-                            if idx not in set_indices)
-                free = max(0.0, 1.0 - other)
-
                 t = position_t(tuple(mw @ v.co), main_geo, layout.flip)
-                for idx, w in zip(group_indices,
-                                  twist_weights(t, self.twist_deg)):
-                    w *= free
+                result = redistribute_vertex_weights(
+                    dict(weights.items()), group_indices, deform_indices, t,
+                    self.twist_deg, self.normalize_first)
+                if result is None:
+                    # Other deform groups take all weight: leave vertex as is
+                    skipped += 1
+                    continue
+                new_set, others_scale = result
+                if others_scale != 1.0:
+                    for idx in list(weights.keys()):
+                        if idx in deform_indices and idx not in set_indices:
+                            weights[idx] = weights[idx] * others_scale
+                    normalized += 1
+                for idx, w in zip(group_indices, new_set):
                     if w > 1e-6:
                         weights[idx] = w
                     elif idx in weights:
                         del weights[idx]
                 count += 1
+                if abs(sum(w for i, w in weights.items()
+                           if i in deform_indices) - 1.0) > 1e-3:
+                    off_sum += 1
 
             if count == 0:
-                self.report({'ERROR'}, "No selected vertices on the mesh")
+                if skipped:
+                    self.report({'ERROR'},
+                                f"{skipped} selected vertices skipped: other "
+                                "deform groups already take all of their weight")
+                else:
+                    self.report({'ERROR'}, "No selected vertices on the mesh")
                 return {'CANCELLED'}
 
             if in_edit_mode:
@@ -318,6 +381,18 @@ class OBJECT_OT_auto_twist_weights(bpy.types.Operator):
             {'INFO'},
             f"{count} vertices: main '{main_pb.name}', middle '{middle_pb.name}', "
             f"lower '{lower_pb.name}' (full twist at the main bone's {end})")
+        if normalized:
+            self.report({'INFO'},
+                        f"{normalized} vertices had non-normalized deform "
+                        "weights and were normalized")
+        if skipped:
+            self.report({'WARNING'},
+                        f"{skipped} selected vertices skipped: other deform "
+                        "groups already take all of their weight")
+        if off_sum:
+            self.report({'WARNING'},
+                        f"{off_sum} vertices do not have a deform weight sum "
+                        "of 1 afterwards")
         return {'FINISHED'}
 
 

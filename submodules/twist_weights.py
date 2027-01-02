@@ -265,7 +265,8 @@ class OBJECT_OT_auto_twist_weights(bpy.types.Operator):
             self.report({'ERROR'}, error)
             return {'CANCELLED'}
 
-        selected = [pb for pb in arm_obj.pose.bones if pb.select]
+        selected = [pb for pb in arm_obj.pose.bones
+                    if (pb if hasattr(pb, "select") else pb.bone).select]
         if len(selected) != 3:
             self.report({'ERROR'},
                         f"Select exactly 3 bones (found {len(selected)})")

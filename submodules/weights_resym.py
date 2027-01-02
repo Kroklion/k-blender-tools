@@ -85,7 +85,7 @@ class MESH_OT_topo_resymmetrize_weights(bpy.types.Operator):
         ],
         default='ACTIVE_BONE'
     )
-    
+
     position_based_search: bpy.props.BoolProperty(  # pyright:ignore[reportUninitializedInstanceVariable, reportInvalidTypeForm, reportUnknownMemberType]
         name="Position Based",
         description="If checked, for disconnected mesh pieces a position based search is preformed, requires at lease one face to be symmetrized.",
@@ -99,6 +99,10 @@ class MESH_OT_topo_resymmetrize_weights(bpy.types.Operator):
         layout.prop(self, "eps")
         layout.prop(self, "mode")
         layout.prop(self, "position_based_search")
+
+    def invoke(self, context, event):
+        # Ask for the settings before the first execution
+        return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
         obj = context.active_object
@@ -122,11 +126,7 @@ class MESH_OT_topo_resymmetrize_weights(bpy.types.Operator):
         if not vgroups:
             self.report({'ERROR'}, "Mesh has no vertex groups")
             return {'CANCELLED'}
-        
-        initial_mode = obj.mode
-        if initial_mode != 'OBJECT':
-            bpy.ops.object.mode_set(mode='OBJECT')
-            
+
         target_groups = set()
 
         if self.mode == 'ACTIVE_BONE':
@@ -138,7 +138,9 @@ class MESH_OT_topo_resymmetrize_weights(bpy.types.Operator):
                 target_groups.add(bone.name)
 
         elif self.mode == 'SELECTED_BONES':
-            selected = [b.name for b in arm.pose.bones if b.select]
+            # Blender 5.0+: PoseBone.select, older versions: Bone.select
+            selected = [b.name for b in arm.pose.bones
+                        if (b if hasattr(b, "select") else b.bone).select]
             for name in selected:
                 if name in vgroups:
                     target_groups.add(name)
@@ -160,10 +162,15 @@ class MESH_OT_topo_resymmetrize_weights(bpy.types.Operator):
                     target_groups.add(bone.name)
 
             if not target_groups:
-                self.report({'ERROR'}, "No deform bones with matching vertex groups")
+                self.report(
+                    {'ERROR'}, "No deform bones with matching vertex groups")
                 return {'CANCELLED'}
 
-        
+        # Switch mode only after the checks above, so an early error
+        # does not leave the user in Object Mode
+        initial_mode = obj.mode
+        if initial_mode != 'OBJECT':
+            bpy.ops.object.mode_set(mode='OBJECT')
 
         axis, side_sign = AXIS_DECODE[self.axis]
 
@@ -222,9 +229,8 @@ class MESH_OT_topo_resymmetrize_weights(bpy.types.Operator):
         # Collect mapping: source → target
         mapping: dict[int, int] = toposym.get_symmetry_mapping()
         centers: list[int] = toposym.get_center_verts()
-        
-        copied = 0
 
+        copied = 0
 
         for src_group, tgt_group in resolved_groups:
             vg_src = vgroups[src_group]
@@ -238,12 +244,11 @@ class MESH_OT_topo_resymmetrize_weights(bpy.types.Operator):
                 if not self_mirror:
                     copied += self.transfer_weight(vg_src, tgt, vg_tgt, src)
 
-        for center_index in centers:
-            copied += self.transfer_weight(
-                vg_src, center_index,
-                vg_tgt, center_index,
-            )
-
+            for center_index in centers:
+                copied += self.transfer_weight(
+                    vg_src, center_index,
+                    vg_tgt, center_index,
+                )
 
         # Report summary
         sym_v = toposym.get_count(TopoSymType.VERTEX_SYMMETRIZED)

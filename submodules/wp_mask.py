@@ -55,7 +55,8 @@ class OBJECT_OT_weight_mask_mesh_from_bone(bpy.types.Operator):
             return {'CANCELLED'}
 
         # gather names of selected pose bones
-        sel_bones = [pb.name for pb in arm_obj.pose.bones if pb.bone.select]
+        sel_bones = [pb.name for pb in arm_obj.pose.bones
+                     if (pb if hasattr(pb, "select") else pb.bone).select]
         if not sel_bones:
             self.report({'WARNING'}, "No pose bones selected on Armature")
             return {'CANCELLED'}
